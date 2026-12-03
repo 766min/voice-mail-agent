@@ -1,0 +1,14 @@
+# 교안 요약 노트(강의 자료 원문 포함) — 공개 레포에 올리지 않는다
+.notes/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# 환경 변수
+.env
+
+# 업로드·샘플 음성
+data/
