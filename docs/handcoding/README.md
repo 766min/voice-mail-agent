@@ -35,8 +35,8 @@
 | 항목 | 값 |
 | --- | --- |
 | Python | 3.13 (uv) |
-| 주요 패키지 | langgraph 1.2.25, langgraph-checkpoint-postgres 3.2.1, langchain 1.5.2, langchain-openai 1.8.5, fastapi 0.165.0, fastmcp 4.2.6, langfuse 5.3.0 |
-| 모델 | 전사 `gpt-audio-1.5`, 추출·검수·보완 `gpt-6-luna` |
+| 주요 패키지 | langgraph 1.2.25, langgraph-checkpoint-postgres 3.2.1, langchain 1.5.2, langchain-openai 1.8.5, langchain-google-genai 4.5.4, fastapi 0.165.0, fastmcp 4.2.6, langfuse 5.3.0 |
+| 모델 | 전사 `gemini-3.5-flash`, 추출·검수·보완 `gpt-6-luna` |
 | 포트 | 앱 8000, MCP 8001, PostgreSQL 5435, Langfuse 3000 |
 
 ## 진행 체크리스트
@@ -49,7 +49,12 @@
 - [ ] 5단계: REST API
 - [ ] 6단계: Jinja2 화면
 - [ ] 7단계: MCP
-- [ ] 8~13단계: 챌린지
+- [ ] 8단계: Langfuse 추적
+- [ ] 9단계: 검수 이중화
+- [ ] 10단계: 승인 링크
+- [ ] 11단계: 동명이인 되묻기
+- [ ] 12단계: 평가셋
+- [ ] 13단계: WebSocket 스트리밍
 
 ## 코드 검증 상태
 
@@ -60,3 +65,14 @@
 | 0 | PostgreSQL 17 컨테이너(5435) healthy, `check_db.py`로 체크포인트 테이블 4개 생성 | 2026-12-03 |
 | 1 | 1단계 코드만으로 pytest 2개 통과 (Python 3.13.14) | 2026-12-03 |
 | 2 | 2단계 코드만으로 pytest 누적 8개 통과, mermaid 출력 확인 | 2026-12-03 |
+| 3 | TTS WAV 2개로 전사→발송 실제 실행, 텍스트 메모 3개(인젝션 포함), 틀린 초안 1점→보완→5점, pytest 누적 8개 유지 | 2026-12-04 |
+| 4 | pytest 누적 10개 통과, 실제 WAV 실행 후 새 프로세스에서 `show_history.py`로 이력 읽기 | 2026-12-04 |
+| 5 | pytest 누적 17개 통과, uvicorn + curl로 200·400·404·409·413·415 확인, Gemini 503 과부하 때 502 확인 | 2026-12-04 |
+| 6 | pytest 누적 19개 통과, 브라우저에서 결과 화면(NEEDS_CONTACT 스레드)과 404 오류 화면 확인 | 2026-12-04 |
+| 7 | 앱 pytest 누적 22개·mcp-server 4개 통과, 그래프가 실행 중인 MCP 서버로 발송(sent_mail.jsonl 기록), MCP 클라이언트로 이력·404·415 확인. MCP 경유 정상 처리는 Gemini 503/504로 502까지만 확인 | 2026-12-04 |
+| 8 | pytest 누적 24개 통과(가짜 추적기로 세션 id·태그·노드 이름 전달 확인). 실제 Langfuse 화면은 키가 없어 미확인 | 2026-12-04 |
+| 9 | pytest 누적 30개 통과(LLM 5점이어도 기한·이름 누락이면 3점, 그래프는 보완 2회 후 미달 발송). 실제 Luna 초안 1건은 규칙 통과(5점, 보완 0회) | 2026-12-04 |
+| 10 | pytest 누적 36개 통과. 별도 프로세스로 PostgreSQL에 승인 대기 스레드를 만들고 앱을 새로 띄워 브라우저에서 승인 → SENT, MCP 발송 기록, 같은 링크 재사용 409 | 2026-12-04 |
+| 11 | pytest 누적 40개 통과. PostgreSQL 주소록에 같은 이름 2명, 별도 프로세스로 선택 대기 스레드 생성 → 새로 띄운 앱 화면에서 후보 선택 → PENDING_APPROVAL과 승인 링크 | 2026-12-04 |
+| 12 | pytest 누적 46개 통과. 실제 Luna로 골든셋 12건 × v1·v2 실행: 1회씩 두 번은 결과가 뒤집힘 → 3회 평균으로 v1 100%, v2 92%(문자열 "null"·지어낸 이름) → v1 유지, 어댑터에 "null" 방어 추가 | 2026-12-04 |
+| 13 | pytest 누적 49개 통과. 브라우저 /live에서 전사기만 고정한 서버(실제 Luna·MCP)로 노드별 진행 표시 확인, 실제 서버에서는 Gemini 504로 MODEL_UNAVAILABLE 오류 표시까지 확인 | 2026-12-04 |

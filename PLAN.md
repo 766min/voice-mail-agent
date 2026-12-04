@@ -22,10 +22,11 @@
 | 항목 | 결정 | 근거 |
 | --- | --- | --- |
 | 2회 보완 후에도 3점 이하 | **명세 분기식대로 발송**하고 `quality_passed=false`를 기록한다. | 명세 Step 3: "quality_score >= 4 이거나 iteration_count >= 2인 경우: send_email". 사용자 결정(2026-12-03). |
-| 오디오 처리 | **모델 2개.** 오디오 모델 `gpt-audio-1.5`가 WAV를 전사하고, `gpt-6-luna`가 전사문에서 추출·검수·보완을 맡는다. | `gpt-6-luna`의 입력은 "text, image"뿐이다([모델 문서](https://developers.openai.com/api/docs/models/gpt-6-luna)). OpenAI 오디오 가이드는 오디오 입력에 "Chat Completions with an audio-capable model"을 쓰라고 하고 `gpt-audio-1.5`를 예로 든다([가이드](https://developers.openai.com/api/docs/guides/audio-chat-completions)). `gpt-audio-1.5`는 Responses API와 구조화 출력을 지원하지 않아 전사만 맡긴다([모델 문서](https://developers.openai.com/api/docs/models/gpt-audio-1.5)). |
-| 오디오 형식 | **WAV만** 받는다. 업로드 한도 5 MiB. | 공식 가이드의 `input_audio` 예시는 모두 `"format": "wav"`이고 mp3는 문서에서 확인되지 않았다. |
+| 오디오 처리 | **모델 2개.** `gemini-3.5-flash`가 WAV를 전사하고, `gpt-6-luna`가 전사문에서 추출·검수·보완을 맡는다. | `gpt-6-luna`의 입력은 "text, image"뿐이다([모델 문서](https://developers.openai.com/api/docs/models/gpt-6-luna)). 과정 키로 직접 호출해도 "Audio input is not available"이 났고, 과정 키에는 OpenAI 오디오 모델 권한이 없다. 과정 공지에 따라 전사는 Gemini 3.5 Flash(Google AI Studio 키, 하루 무료 쿼터)로 한다([오디오 문서](https://ai.google.dev/gemini-api/docs/audio)). |
+| 오디오 형식 | **WAV만** 받는다. 업로드 한도 5 MiB. | Gemini는 `audio/wav`를 지원하고 요청 하나는 20 MB까지다([오디오 문서](https://ai.google.dev/gemini-api/docs/audio)). 파일 앞부분 검사(`RIFF....WAVE`)가 간단하고, 5 MiB면 20 MB 한도 안쪽이다. |
 | 오디오 전달 | 업로드 파일을 `data/uploads/<thread_id>.wav`로 저장하고 상태에는 **경로**만 둔다. | 명세 API가 "음성 파일 경로"를 받는다. 오디오 바이트를 상태에 넣으면 체크포인트마다 저장돼 커진다. 서버가 임의 경로를 읽지 않도록 경로는 서버가 만든다. |
 | 새 수신자 처리 | 음성에 이메일이 있으면 등록·갱신, 없으면 **발송하지 않고 `NEEDS_CONTACT`로 종료**한다. | 명세의 "기본 이메일 규칙"은 실제 규칙이 없어 주소를 지어내게 된다. 동명이인은 챌린지 단계에서 사람에게 되묻는다. |
+| 사람 승인 (10단계) | **승인 링크 방식.** 그래프가 발송 직전에 `interrupt()`로 멈추고 `status=PENDING_APPROVAL`과 승인 링크(`/voice-mail/{thread_id}/approve?token=...`)를 돌려준다. 승인자가 링크를 열면 초안을 보는 화면이 뜨고, 승인·수정·반려 버튼을 누르면 같은 `thread_id`로 `Command(resume=...)`를 보내 재개한다. | 튜터 권장(2026-12-04). 승인이 몇 시간 뒤에 와도 PostgreSQL 체크포인터(4단계)에 멈춘 상태가 남아 있어 재개할 수 있다([Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts), [Checkpointers](https://docs.langchain.com/oss/python/langgraph/checkpointers)). 세부 규칙은 아래 "승인 링크 규칙". |
 | 발송 | 실제 메일은 보내지 않는다. MCP 서버의 `send_email` 도구가 로그 파일에 기록하고 `simulated_sent`를 반환한다. | 명세 Step 2-5: "콘솔에 로깅하고 발송 완료 상태 메시지를 기록". |
 | 포트 | 앱 `8000`, MCP `8001`, 앱 PostgreSQL `5435`, Langfuse `3000`(이미 실행 중) | 이 PC에서 5432(ax-rag-db), 5433(Langfuse), 5434(planner-db)가 이미 사용 중이다. |
 
@@ -56,11 +57,11 @@
 voice-mail-agent/
 ├── pyproject.toml / .env.example / compose.yaml
 ├── src/
-│   ├── shared/                  # 실습1 공통 인프라 (config, logger, APIResponse, 예외, DB 풀, LLM, MCP 클라이언트, Langfuse)
+│   ├── common/                  # 공통 인프라 (실습1 shared를 한 폴더로: pydantic-settings 설정, logger, APIResponse, 예외, DB 풀, LLM, Langfuse)
 │   ├── voice_mail/
 │   │   ├── domain/              # 값 객체·엔티티, 상태 스키마, Protocol 포트
 │   │   ├── application/         # 유스케이스 서비스 (LangGraph·FastAPI 모름)
-│   │   ├── infrastructure/      # langgraph/, openai/, postgres/, mcp/ 어댑터
+│   │   ├── infrastructure/      # langgraph/, llm/, memory/, postgres/, mcp/ 어댑터
 │   │   └── presentation/        # FastAPI 라우터, DTO, Jinja2 템플릿
 │   ├── wiring/                  # 어댑터 생성과 dependency_overrides
 │   └── main.py                  # FastAPI 앱과 lifespan
@@ -78,7 +79,7 @@ flowchart LR
     API --> App[VoiceMailApplicationService]
     App --> Engine[LangGraph 엔진]
     Engine --> DB[(PostgreSQL :5435<br/>체크포인트 + contacts)]
-    Engine --> Audio[gpt-audio-1.5 전사]
+    Engine --> Audio[gemini-3.5-flash 전사]
     Engine --> Luna[gpt-6-luna 추출·검수·보완]
     Engine -->|send_email 도구| MCP
 ```
@@ -125,7 +126,7 @@ flowchart TD
 | 7 | MCP: `send_email` 도구, 외부 클라이언트용 음성 메일 도구 | 그래프가 MCP로 발송, MCP 클라이언트로 처리·이력 호출 |
 | 8 | 챌린지: Langfuse 추적 | 한 요청의 노드별 트레이스가 같은 세션에 묶임 |
 | 9 | 챌린지: 검수 이중화(코드 규칙 + LLM) | 기한 누락 초안은 LLM 점수와 관계없이 3점 이하 |
-| 10 | 챌린지: 발송 전 사람 승인(`interrupt`) | 승인 대기 → API·화면에서 승인/수정/반려 후 재개 |
+| 10 | 챌린지: 승인 링크로 발송 전 사람 승인(`interrupt`) | 처리 결과에 승인 링크가 나옴 → 링크 화면에서 승인/수정/반려 → 같은 `thread_id`로 재개. 서버를 재시작한 뒤 눌러도 재개됨 |
 | 11 | 챌린지: 동명이인 되묻기 | 같은 이름 2명이면 멈추고 선택 후 재개 |
 | 12 | 챌린지: 평가셋과 회귀 검증 | 평가셋 정확도 리포트, 프롬프트 변경 전후 비교 |
 | 13 | 챌린지: 진행 상황 스트리밍 | 화면에 노드 진행이 실시간 표시 |
@@ -136,9 +137,23 @@ flowchart TD
 | --- | --- |
 | `POST /v1/voice-mail/process` | multipart `audio`(WAV, 5 MiB 이하), `thread_id`. 그래프를 끝까지 실행하고 요약을 `APIResponse`로 반환. |
 | `GET /v1/voice-mail/{thread_id}/history` | 최신 상태와 체크포인트 목록(최신순). 없는 스레드는 404. |
-| `POST /v1/voice-mail/{thread_id}/approval` | 챌린지 10. 승인/수정/반려로 재개. |
+| `GET /voice-mail/{thread_id}/approve?token=...` | 챌린지 10. 승인 링크가 여는 Jinja2 화면. 초안과 수신자를 보여 주기만 하고 상태는 바꾸지 않는다. |
+| `POST /v1/voice-mail/{thread_id}/approval` | 챌린지 10. `token`과 `decision`(approve/edit/reject), 수정 시 제목·본문. 토큰을 확인한 뒤 `Command(resume=...)`로 재개. |
+| `POST /v1/voice-mail/{thread_id}/contact-choice` | 챌린지 11. `email`(후보 중 하나). 동명이인으로 멈춘 스레드를 재개. 토큰 없음(뒤의 승인이 발송을 막는다). |
+| `GET /`, `POST /voice-mail`, `GET /voice-mail/{thread_id}` | 6단계 Jinja2 화면: 업로드 폼, 처리 후 303으로 결과 화면, 결과·이력 화면. |
+| `WS /ws/voice-mail/{thread_id}`, `GET /live` | 챌린지 13. WAV 바이트 한 개를 받아 노드가 끝날 때마다 진행 메시지를 보낸다. |
 
 응답은 실습 공통 `APIResponse`(`success`, `code`, `message`, `errors`, `data`)를 쓴다. 오류 코드는 `SharedException`으로 던진다.
+
+### 승인 링크 규칙 (챌린지 10)
+
+| 규칙 | 이유 |
+| --- | --- |
+| 승인은 `send_email` 앞에 **별도 노드**(`await_approval`)로 두고, 그 노드에서는 `interrupt()`만 부른다. 발송은 승인 뒤 노드에서 한다. | 재개되면 멈춘 노드가 처음부터 다시 실행된다. `interrupt()` 앞에 발송이 있으면 두 번 보낸다. 공식 문서: "The node restarts from the beginning of the node where the interrupt was called when resumed." ([Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)) |
+| 링크에 `thread_id`만 넣지 않고, 멈출 때 서버가 만든 **무작위 토큰**(`secrets.token_urlsafe`)을 함께 넣는다. 승인 요청의 토큰은 `secrets.compare_digest`로 비교한다. | `thread_id`는 클라이언트가 정하는 값이라 추측될 수 있다. 링크만 알면 누구나 승인하는 구조를 막는다. |
+| 링크(GET)는 화면만 보여 주고, 승인은 화면의 버튼(POST)으로만 한다. | 메일 앱이나 메신저의 링크 미리보기가 GET을 먼저 열어 보는 경우가 있다. GET으로 승인되면 사람이 누르지 않아도 발송된다. |
+| 재개할 때 스레드가 아직 `PENDING_APPROVAL`인지 먼저 확인한다. 아니면 409를 돌려준다. | 같은 링크를 두 번 누르거나, 이미 반려된 스레드를 승인하는 경우를 막는다. 공식 문서도 외부 승인일 때 재개 시점에 상태를 다시 확인하라고 권한다. |
+| 승인자에게 링크를 전하는 방법은 처리 결과 화면과 API 응답의 `approval_url`이다. | 실제 메신저나 메일 연동은 범위 밖이다. MCP 발송 도구로 승인자에게 보내는 것은 선택 과제로 남긴다. |
 
 | 코드 | HTTP | 상황 |
 | --- | --- | --- |
@@ -148,7 +163,13 @@ flowchart TD
 | `DUPLICATE_THREAD` | 409 | 이미 쓴 `thread_id` |
 | `AUDIO_TOO_LARGE` | 413 | 5 MiB 초과 |
 | `UNSUPPORTED_AUDIO` | 415 | WAV가 아님(파일 앞부분 `RIFF....WAVE` 검사) |
+| `INVALID_APPROVAL_TOKEN` | 403 | 승인 링크의 토큰이 틀림 (챌린지 10) |
+| `NOT_PENDING_APPROVAL` | 409 | 승인 대기 중이 아닌 스레드에 승인 요청 (이미 처리됨 등) |
+| `NOT_PENDING_CHOICE` | 409 | 수신자 선택 대기 중이 아닌 스레드 (챌린지 11) |
+| `INVALID_CONTACT_CHOICE` | 400 | 후보에 없는 이메일을 고름 (챌린지 11) |
+| `INVALID_MAIL_CONTENT` | 422 | 빈 제목·본문, 형식이 틀린 이메일 등 도메인 규칙 위반 |
 | `MODEL_UNAVAILABLE` | 502 | 모델 호출 실패 |
+| `MAIL_SEND_FAILED` | 502 | MCP 발송 도구 호출 실패 (서버 꺼짐 등) |
 | `INTERNAL_SERVER_ERROR` | 500 | 그 외 |
 
 ## 교안 참조
@@ -169,7 +190,24 @@ flowchart TD
 | 평가셋, 회귀 검증 | Ch4 [9장 1강](https://app.notion.com/p/56bd7350d19282a794d70126918e4204), RAG [7장 7강](https://app.notion.com/p/14ad7350d1928314800601498424a781) |
 | 프로젝트 구조, 공통 인프라, MCP | Ch5 [실습1](https://app.notion.com/p/aa1d7350d1928352826e018a6c4a0a53), [실습 공통 FastMCP](https://app.notion.com/p/656d7350d1928284937e81488a171459) |
 
+## 구현하면서 바뀐 것 (2026-12-04)
+
+검증 환경에서 실제로 돌려 보다가 찾은 것들이다. 단계 문서에 이유와 함께 반영했다.
+
+| 단계 | 바뀐 것 | 계기 |
+| --- | --- | --- |
+| 4 | 테스트는 앱 DB가 아니라 테스트 전용 DB `voice_mail_test`를 쓴다. `DatabaseManager(settings)`에 `model_copy(update={"database_url": ...})`로 테스트 DB 주소를 넘긴다. | 주소록 테스트의 `DROP TABLE contacts`가 앱 주소록을 지웠다. |
+| 7 | 모델 호출에 `timeout=60`, `max_retries=2`(0단계 `common/llm.py`가 설정에서 받는다). 모델 오류 메시지는 `{exc!r}`로 예외 종류를 남긴다. | Gemini 503 뒤 재시도 요청이 6분 넘게 응답 없이 멈췄다(기본값 timeout 없음, 재시도 6회). |
+| 7 | MCP `process_voice_mail` 도구는 `.wav` 경로만 연다. | 도구 인자로 MCP 서버 PC의 아무 파일이나 읽을 수 있었다. |
+| 8 | Langfuse 키가 빈 문자열이면 추적을 끈다. 엔진은 콜백 목록을 만드는 함수(`get_langfuse_callback`, 꺼지면 `[]`)를 받는다. 종료 때도 꺼져 있으면 `get_client()`를 부르지 않는다. | SDK는 키가 `None`일 때만 스스로 꺼진다. 키 없이 `get_client()`를 부르면 인증 경고가 난다. |
+| 0 | 공통 인프라를 `src/common/` 한 폴더에 두고 pydantic-settings로 바꿨다. `setup_logging()`은 시작 때 한 번 부르고, 500 오류는 미들웨어에서 잡는다. `.env`의 `postgresql+psycopg://`는 `database.py`에서 `postgresql://`로 바꾼다. | 설정 오류를 시작 시점에 잡으려고. psycopg는 `+psycopg` 주소를 받지 않는다(`ProgrammingError`). |
+| 12 | 추출 결과의 `"null"`·빈 문자열을 `None`으로 바꾼다. 앱 프롬프트는 v1 유지. | 평가에서 v2 프롬프트가 이름 자리에 문자열 `"null"`을 넣었다. 3회 평균 v1 100%, v2 92%. |
+| 13 | WebSocket에서 만든 승인 링크의 `ws://`를 `http://`로 바꾼다. 진행 메시지는 노드 결과 전체가 아니라 `ProgressEvent`만 보낸다. | 교안처럼 `send_json(update)`를 하면 승인 토큰이 진행 메시지로 나간다. |
+
 ## 아직 확인하지 않은 것
 
-- `gpt-audio-1.5`와 `gpt-6-luna`의 실제 호출(전사 품질, 구조화 출력 준수)은 API 키가 필요해 3단계에서 확인한다.
+- 3단계에서 실제 호출로 확인했다(2026-12-04). TTS 음성의 이메일 `minsu`가 `minsoo`로 전사되어 틀린 주소로 발송되는 사례가 나왔다. 말로 불러 준 이메일은 믿을 수 없으므로 9단계(규칙 검사)와 10단계(발송 전 승인)에서 다룬다.
 - 녹음 파일은 실제 이름 대신 가상의 이름과 주소를 쓴다.
+- **8단계 Langfuse 화면:** `.env`에 Langfuse 키가 없어 실제 트레이스·세션 화면은 아직 못 봤다. 테스트(가짜 추적기)로 세션 id·태그 전달만 확인했다.
+- **실제 Gemini로 7·13단계 끝까지:** 2026-12-04 오후에 Gemini가 503/504(과부하)를 내다가 무료 한도(하루 20회)까지 소진돼 429가 났다. MCP 경유 처리와 WebSocket 진행 표시는 전사기만 고정 문장으로 바꿔서 확인했다. 한도가 풀리면 `memo1.wav`로 한 번 더 돌려 본다.
+- **Gemini 모델 이름:** 429 응답의 한도 정보에 `gemini-3.6-flash`가 찍혔다. `gemini-3.5-flash` 요청이 다른 모델 한도로 집계되는 것인지는 확인하지 않았다.

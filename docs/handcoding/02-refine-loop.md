@@ -269,6 +269,61 @@ $env:PYTHONPATH = "src"; uv run python -c "from voice_mail.infrastructure.langgr
 
 그림만 볼 것이라 노드에 넣을 어댑터는 `None`으로 둔다. 출력에서 점선(`-.->`)이 조건부 엣지이고, `sync_contacts -. end .-> __end__`처럼 경로 표의 키가 화살표 이름으로 보인다.
 
+### 흐름을 눈으로 보기 (선택)
+
+테스트는 "맞다/틀리다"만 알려 준다. 노드가 하나 끝날 때마다 상태의 어느 칸이 바뀌는지 직접 보고 싶으면 이 스크립트를 만든다. API 키 없이 가짜 어댑터로 돈다.
+
+`scripts/watch_flow.py` — 새 파일
+
+```py
+"""노드가 하나 끝날 때마다 기록판(상태)에서 바뀐 칸을 출력한다. API 키 없이 가짜 어댑터로 돈다."""
+import asyncio
+import sys
+from langgraph.checkpoint.memory import InMemorySaver
+
+sys.path.append("tests")  # 가짜 어댑터(tests/fakes.py)를 빌려 쓴다
+from fakes import FakeTranscriber, RecordingMailSender, ScriptedMailWriter
+from voice_mail.domain.mail import MailFacts
+from voice_mail.infrastructure.langgraph.nodes import VoiceMailNodes
+from voice_mail.infrastructure.langgraph.workflow import build_workflow_graph
+from voice_mail.infrastructure.memory.contact_repository import InMemoryContactRepository
+
+
+async def main() -> None:
+    facts = MailFacts("김민수", "minsu.kim@example.com", "회의 안건 요청", "12월 7일 오후 3시")
+    nodes = VoiceMailNodes(
+        transcriber=FakeTranscriber("김민수 님께 회의 안건을 12월 7일 오후 3시까지 요청해 줘"),
+        writer=ScriptedMailWriter(facts, scores=[2, 3, 4]),  # 2점 → 보완 → 3점 → 보완 → 4점
+        contacts=InMemoryContactRepository(),
+        sender=RecordingMailSender(),
+    )
+    graph = build_workflow_graph(nodes).compile(checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": "watch-1"}}
+    start = {"thread_id": "watch-1", "audio_path": "memo.wav", "iteration_count": 0}
+
+    # stream_mode="updates": 노드가 끝날 때마다 {노드 이름: 그 노드가 돌려준 값}이 하나씩 나온다.
+    step = 0
+    async for chunk in graph.astream(start, config, stream_mode="updates"):
+        for node_name, changed in chunk.items():
+            step += 1
+            print(f"\n[{step}] {node_name}")
+            for key, value in changed.items():
+                print(f"    {key} = {value!r}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+```powershell
+$env:PYTHONPATH = "src"; uv run python scripts/watch_flow.py
+```
+
+`[1] process_audio` → `[2] sync_contacts` → `critique_draft`(2점) → `refine_draft` → `critique_draft`(3점) → `refine_draft` → `critique_draft`(4점) → `[8] send_email` 순서로 8줄 묶음이 나온다.
+
+- `stream_mode="updates"`는 노드가 **돌려준 값만** 보여 준다. 전체 상태가 아니다([LangGraph 스트리밍 문서](https://docs.langchain.com/oss/python/langgraph/streaming), 설치 소스 `langgraph/types.py`).
+- 그래서 `review_history`가 매번 한 건씩만 보인다. 그 한 건을 리듀서(`operator.add`)가 기존 목록 뒤에 붙인다. 쌓인 전체를 보려면 끝난 뒤 `await graph.aget_state(config)`로 읽는다.
+
 ## 자주 막히는 곳
 
 - **`2→3→3`에서 보완이 3번 일어난다.** 라우터 조건이 `iteration_count > 2`로 되어 있다. `>= MAX_REFINEMENTS`인지 본다.

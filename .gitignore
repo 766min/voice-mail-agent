@@ -12,3 +12,6 @@ __pycache__/
 
 # 업로드·샘플 음성
 data/
+
+# MCP 서버 발송 기록
+logs/

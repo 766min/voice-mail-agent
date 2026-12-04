@@ -249,7 +249,7 @@ class InMemoryContactRepository:
 ### 6. `src/voice_mail/infrastructure/memory/mail_sender.py` — 새 파일
 
 ```py
-from shared.core.logger import get_logger
+from common.logger import get_logger
 
 logger = get_logger(__file__)
 
