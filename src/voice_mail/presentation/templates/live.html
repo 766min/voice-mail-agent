@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}실시간 처리{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">실시간 처리</h1>
+<p class="mt-1 mb-6 text-sm text-slate-500">노드가 하나 끝날 때마다 아래에 진행 상황이 쌓입니다.</p>
+<form id="live-form" class="card space-y-5">
+  <div>
+    <label for="thread_id" class="field-label">thread_id (영문·숫자·_·-)</label>
+    <input type="text" id="thread_id" required class="field" placeholder="예: live-001">
+  </div>
+  <div>
+    <label for="audio" class="field-label">음성 메모 (WAV, 5 MiB 이하)</label>
+    <input type="file" id="audio" accept=".wav,audio/wav" required
+           class="block w-full text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-yellow-100 file:px-4 file:py-2 file:font-semibold file:text-yellow-900 hover:file:bg-yellow-200">
+  </div>
+  <button type="submit" class="btn btn-primary w-full">처리하기</button>
+</form>
+<ol id="log" aria-live="polite" class="mt-6 space-y-2"></ol>
+<p id="final" class="mt-4 text-sm font-medium"></p>
+<script>
+  // 노드 이름 → 화면에 보일 말
+  const LABELS = {
+    process_audio: "전사 + 사실 추출 + 초안",
+    sync_contacts: "주소록 확인",
+    choose_contact: "수신자 선택",
+    critique_draft: "검수",
+    refine_draft: "보완",
+    prepare_approval: "승인 링크 준비",
+    await_approval: "승인 반영",
+    send_email: "발송",
+  };
+  const log = document.getElementById("log");
+  const finalBox = document.getElementById("final");
+
+  function line(text) {
+    const li = document.createElement("li");
+    li.className = "card flex items-center gap-2 py-3 text-sm before:text-emerald-600 before:content-['✓']";
+    li.textContent = text;   // textContent: 서버 값이 HTML로 해석되지 않는다
+    log.appendChild(li);
+  }
+
+  document.getElementById("live-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    log.replaceChildren();
+    finalBox.textContent = "";
+    const threadId = document.getElementById("thread_id").value.trim();
+    const file = document.getElementById("audio").files[0];
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${scheme}://${location.host}/ws/voice-mail/${encodeURIComponent(threadId)}`);
+
+    ws.onopen = async () => ws.send(await file.arrayBuffer());
+    ws.onmessage = (message) => {
+      const data = JSON.parse(message.data);
+      if (data.type === "progress") {
+        let text = `${LABELS[data.node] || data.node} 완료`;
+        if (data.quality_score !== null) text += ` · 점수 ${data.quality_score}`;
+        if (data.status) text += ` · ${data.status}`;
+        line(text);
+      } else if (data.type === "done") {
+        finalBox.textContent = `끝: ${data.result.status || "멈춤"} `;
+        const link = document.createElement("a");
+        link.href = `/voice-mail/${encodeURIComponent(threadId)}`;
+        link.textContent = "결과 화면 열기";
+        link.className = "text-amber-700 hover:underline";
+        finalBox.appendChild(link);
+      } else if (data.type === "error") {
+        finalBox.textContent = `오류 ${data.code}: ${data.message}`;
+      }
+    };
+    ws.onerror = () => { finalBox.textContent = "연결 오류"; };
+  });
+</script>
+{% endblock %}

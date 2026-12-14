@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ r.thread_id }} 결과{% endblock %}
+{% block content %}
+{# 상태별 배지 색. class 이름을 통째로 적어야 Tailwind CLI가 찾아서 CSS에 넣는다. #}
+{% set tone = {
+  "SENT": "bg-emerald-100 text-emerald-700",
+  "PENDING_APPROVAL": "bg-amber-100 text-amber-700",
+  "NEEDS_CHOICE": "bg-amber-100 text-amber-700",
+  "NEEDS_CONTACT": "bg-rose-100 text-rose-700",
+  "REJECTED": "bg-slate-200 text-slate-600",
+} %}
+<div class="card">
+  <div class="flex flex-wrap items-center gap-3">
+    <span class="badge {{ tone.get(r.status, 'bg-slate-100 text-slate-600') }}">{{ r.status or "처리 중 멈춤" }}</span>
+    <span class="text-sm text-slate-500">thread_id: {{ r.thread_id }}</span>
+  </div>
+  <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+    <div>
+      <dt class="text-slate-500">받는 사람</dt>
+      <dd class="font-medium">{{ r.recipient_name or "-" }} &lt;{{ r.recipient_email or "이메일 모름" }}&gt; <span class="text-slate-400">({{ r.contact_action or "-" }})</span></dd>
+    </div>
+    <div>
+      <dt class="text-slate-500">검수</dt>
+      <dd class="font-medium">검수 점수: {{ r.quality_score if r.quality_score is not none else "-" }} · 보완 {{ r.iteration_count }}회
+        {% if r.quality_passed is false %}<span class="text-rose-600">· 합격선 미달로 발송됨</span>{% endif %}</dd>
+    </div>
+  </dl>
+</div>
+{% if r.contact_candidates and r.status == "NEEDS_CHOICE" %}
+<form method="post" action="/voice-mail/{{ r.thread_id }}/contact-choice" class="card mt-4 border-amber-200 bg-amber-50">
+  <p class="text-sm font-medium text-amber-800">주소록에 {{ r.recipient_name }} 님이 여러 명입니다. 받는 사람을 고르세요.</p>
+  <div class="mt-3 flex flex-wrap gap-2">
+    {% for email in r.contact_candidates %}
+    <button type="submit" name="email" value="{{ email }}" class="btn btn-light">{{ email }}</button>
+    {% endfor %}
+  </div>
+</form>
+{% endif %}
+{% if approval_url %}
+<p class="card mt-4 border-amber-200 bg-amber-50 text-sm text-amber-800">승인을 기다리는 중입니다. 승인자에게 이 링크를 전하세요: <a href="{{ approval_url }}" class="font-medium break-all text-amber-700 hover:underline">{{ approval_url }}</a></p>
+{% endif %}
+<h2 class="section-title">메일</h2>
+<div class="card">
+  <p class="font-semibold">{{ r.subject or "-" }}</p>
+  <pre class="text-block mt-3 font-sans">{{ r.body or "" }}</pre>
+</div>
+<h2 class="section-title">전사문</h2>
+<div class="card"><pre class="text-block font-sans">{{ r.transcript or "" }}</pre></div>
+<h2 class="section-title">실행 이력 (최신순)</h2>
+<div class="card overflow-x-auto p-0">
+  <table class="w-full text-left text-sm">
+    <thead class="bg-slate-50 text-slate-500">
+      <tr><th class="px-4 py-2 font-medium">step</th><th class="px-4 py-2 font-medium">다음 노드</th><th class="px-4 py-2 font-medium">상태</th><th class="px-4 py-2 font-medium">점수</th><th class="px-4 py-2 font-medium">시각</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for h in history %}
+      <tr>
+        <td class="px-4 py-2">{{ h.step }}</td>
+        <td class="px-4 py-2">{{ h.next_nodes | join(", ") or "끝" }}</td>
+        <td class="px-4 py-2">{{ h.status or "" }}</td>
+        <td class="px-4 py-2">{{ h.quality_score if h.quality_score is not none else "" }}</td>
+        <td class="px-4 py-2 whitespace-nowrap text-slate-500">{{ h.created_at }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

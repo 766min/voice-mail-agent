@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}음성 메일 에이전트{% endblock %}</title>
+  <!-- Tailwind CLI가 만든 파일. 템플릿에 새 class를 쓰면 CSS를 다시 빌드한다. -->
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <header class="border-b border-slate-200 bg-white">
+    <div class="mx-auto flex max-w-3xl items-center justify-between px-4 py-4">
+      <a href="/" class="flex items-center gap-2 text-lg font-bold">
+        <span class="grid size-8 place-items-center rounded-lg bg-slate-800 text-white">✉</span>
+        음성 메일 에이전트
+      </a>
+      <a href="/" class="text-sm font-medium text-slate-500 hover:text-amber-700">새 메모 처리</a>
+    </div>
+  </header>
+  <main class="mx-auto max-w-3xl px-4 py-8">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

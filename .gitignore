@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+.env
+
+# 업로드한 음성 파일
+data/
+
+# MCP 서버 발송 기록, 평가 보고서
+logs/
+evals/reports/
+
+# Tailwind 단독 실행 파일 (용량이 커서 올리지 않는다)
+tools/

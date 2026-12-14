@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1 class="text-2xl font-bold">음성 메모로 메일 쓰기</h1>
+<p class="mt-1 mb-6 text-sm text-slate-500">녹음한 메모를 올리면 받는 사람을 찾고, 초안을 쓰고, 검수까지 한 번에 합니다.</p>
+{% if error %}<p class="alert-error mb-4">{{ error }}</p>{% endif %}
+<form method="post" action="/voice-mail" enctype="multipart/form-data" class="card space-y-5">
+  <div>
+    <label for="thread_id" class="field-label">thread_id (영문·숫자·_·-)</label>
+    <input type="text" id="thread_id" name="thread_id" value="{{ thread_id or '' }}" required class="field" placeholder="예: memo-001">
+  </div>
+  <div>
+    <label for="audio" class="field-label">음성 메모 (WAV, 5 MiB 이하)</label>
+    <input type="file" id="audio" name="audio" accept=".wav,audio/wav" required
+           class="block w-full text-sm text-slate-600 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-yellow-100 file:px-4 file:py-2 file:font-semibold file:text-yellow-900 hover:file:bg-yellow-200">
+  </div>
+  <button type="submit" class="btn btn-primary w-full">처리하기</button>
+</form>
+<p class="mt-4 text-sm text-slate-500">지난 결과는 <code class="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">/voice-mail/{thread_id}</code> 주소로 다시 볼 수 있습니다.
+   진행 상황을 보면서 처리하려면 <a href="/live" class="font-medium text-amber-700 hover:underline">실시간 화면</a>을 쓰세요.</p>
+{% endblock %}

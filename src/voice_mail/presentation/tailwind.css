@@ -1,0 +1,15 @@
+/* Tailwind 입력 파일. CLI가 templates/ 안의 class 이름만 찾아 static/app.css를 만든다. */
+@import "tailwindcss" source("./templates");
+
+/* 여러 화면에서 반복되는 모양만 이름을 붙인다. 나머지는 템플릿에 유틸리티 class로 바로 쓴다. */
+.card { @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm; }
+.field-label { @apply mb-1 block text-sm font-medium text-slate-700; }
+.field { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-400 focus:ring-2 focus:ring-slate-200 focus:outline-none; }
+.btn { @apply inline-flex cursor-pointer items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors; }
+.btn-primary { @apply bg-yellow-300 text-yellow-950 hover:bg-yellow-400; }
+.btn-light { @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+.btn-danger { @apply bg-rose-600 text-white hover:bg-rose-500; }
+.badge { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+.alert-error { @apply rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700; }
+.section-title { @apply mt-8 mb-3 text-sm font-semibold tracking-wide text-slate-500 uppercase; }
+.text-block { @apply rounded-lg bg-slate-50 p-4 text-sm leading-relaxed whitespace-pre-wrap text-slate-800; }

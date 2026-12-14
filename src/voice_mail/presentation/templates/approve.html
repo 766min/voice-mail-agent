@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ r.thread_id }} 승인{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">발송 전 승인</h1>
+<p class="mt-1 mb-6 text-sm text-slate-500">초안을 확인하고 그대로 보내거나, 고쳐서 보내거나, 반려하세요.</p>
+{% if error %}<p class="alert-error mb-4">{{ error }}</p>{% endif %}
+<div class="card">
+  <p class="text-sm text-slate-500">thread_id: {{ r.thread_id }} · 검수 점수 {{ r.quality_score }} · 보완 {{ r.iteration_count }}회</p>
+  <p class="mt-1 text-sm">받는 사람: <span class="font-medium">{{ r.recipient_name or "-" }} &lt;{{ r.recipient_email }}&gt;</span> <span class="text-slate-400">({{ r.contact_action }})</span></p>
+  <p class="mt-4 font-semibold">{{ r.subject }}</p>
+  <pre class="text-block mt-3 font-sans">{{ r.body }}</pre>
+</div>
+<form method="post" action="/voice-mail/{{ r.thread_id }}/approve" class="card mt-4 space-y-5">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div>
+    <label for="recipient_email" class="field-label">받는 주소 (고칠 때만)</label>
+    <input type="text" id="recipient_email" name="recipient_email" value="{{ r.recipient_email }}" class="field">
+  </div>
+  <div>
+    <label for="subject" class="field-label">제목</label>
+    <input type="text" id="subject" name="subject" value="{{ r.subject }}" class="field">
+  </div>
+  <div>
+    <label for="body" class="field-label">본문</label>
+    <textarea id="body" name="body" rows="8" class="field">{{ r.body }}</textarea>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <button type="submit" name="decision" value="approve" class="btn btn-primary">원래 초안으로 승인</button>
+    <button type="submit" name="decision" value="edit" class="btn btn-light">고친 내용으로 승인</button>
+    <button type="submit" name="decision" value="reject" class="btn btn-danger ml-auto">반려</button>
+  </div>
+</form>
+{% endblock %}
